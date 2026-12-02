@@ -19,7 +19,15 @@ es el contrato de corrección.
 # Devuelve: persona, ciudad, eventos_juntos
 # Orden: eventos_juntos descendente y, a igualdad, persona ascendente.
 G1 = """
-// TODO
+MATCH (a1:Asistente {email: $email})-[:ASISTENCIA]->(e:Evento)<-[:ASISTENCIA]-(a2:Asistente)
+WHERE a1 <> a2
+WITH a2, 
+       COUNT(DISTINCT e) AS eventos_juntos
+RETURN
+       a2.nombre AS persona,
+       split(a2.direccion, ',')[0] AS ciudad,
+       eventos_juntos
+ORDER BY eventos_juntos DESC, persona ASC
 """
 
 # ── G2 · Artistas que han compartido cartel ─────────────────────────────────
@@ -35,7 +43,16 @@ G2 = """
 # coincidido. Devuelve: evento, coasistentes_que_fueron. Los diez primeros.
 # Orden: coasistentes_que_fueron descendente y, a igualdad, evento ascendente.
 G3 = """
-// TODO
+MATCH (a1:Asistente {email: $email})-[:ASISTENCIA]->(e1:Evento)<-[:ASISTENCIA]-(a2:Asistente)
+MATCH (a2)-[:ASISTENCIA]->(e2:Evento)
+WHERE NOT (a1)-[:ASISTENCIA]->(e2)
+WITH e2, 
+       COUNT(DISTINCT a2) AS coasistentes_que_fueron
+RETURN
+    e2.titulo AS evento,
+    coasistentes_que_fueron
+ORDER BY coasistentes_que_fueron DESC, evento ASC
+LIMIT 10
 """
 
 # ── G4 · Terceros alcanzables en 1..N saltos de co-asistencia ───────────────
@@ -69,8 +86,22 @@ G5 = """
 #
 # Hay varios caminos igual de cortos: devuelve UNA sola fila, la del camino que
 # va primero al ordenar por eventos_puente.
+#
+# allShortestPaths encouentra todos los caminos mínimos
+# [:ASISTENCIA*] permite repetir relaciones  tantas veces como sea necesario para conectar los dos asistentes.
+# saltos: Como cada salto entre dos asistentes necesita dos relaciones ASISTENCIA, dividimos entre dos.
 G6 = """
-// TODO
+MATCH p = allShortestPaths((a1:Asistente {email: $desde})-[:ASISTENCIA*]-(a2:Asistente {email: $hasta}))
+WITH
+    [n IN nodes(p) WHERE n:Asistente | n.nombre] AS personas,
+    [n IN nodes(p) WHERE n:Evento | n.titulo] AS eventos_puente,
+    length(p) / 2 AS saltos
+RETURN
+    personas,
+    eventos_puente,
+    saltos
+ORDER BY eventos_puente ASC
+LIMIT 1
 """
 
 # ── G7 · Artistas recomendados ──────────────────────────────────────────────
