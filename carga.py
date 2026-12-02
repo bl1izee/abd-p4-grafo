@@ -86,10 +86,10 @@ def carga_grafo(driver: Driver, directorio: str | Path = "datos") -> dict[str, i
     directorio = Path(directorio)
 
     # Leemos todos los ficheros NDJSON
-    datos = {
-        nombre: lee_ndjson(directorio, nombre)
-        for nombre in COLECCIONES
-    }
+    datos = {}
+
+    for nombre in COLECCIONES:
+        datos[nombre] = lee_ndjson(directorio, nombre)
 
     # Creamos las restricciones de unicidad
     crea_restricciones(driver)
