@@ -35,6 +35,13 @@ def crea_restricciones(driver: Driver) -> None:
     unicidad sobre su clave.
     """
 
+    # nombre de Recinto
+    driver.execute_query("""
+        CREATE CONSTRAINT recinto_nombre IF NOT EXISTS
+        FOR (r:Recinto)
+        REQUIRE r.nombre IS UNIQUE
+    """)
+
     # email de Asistente
     driver.execute_query("""
         CREATE CONSTRAINT asistente_email IF NOT EXISTS
@@ -87,6 +94,15 @@ def carga_grafo(driver: Driver, directorio: str | Path = "datos") -> dict[str, i
     # Creamos las restricciones de unicidad
     crea_restricciones(driver)
 
+    # Cargamos los recintos
+    for recinto in datos["recinto"]:
+
+        driver.execute_query("""
+            MERGE (r:Recinto {nombre: $nombre})
+        """, parameters_={
+            "nombre": recinto["nombre"]
+        })
+
     # Cargamos los artistas y sus géneros
     for artista in datos["artista"]:
 
@@ -134,6 +150,16 @@ def carga_grafo(driver: Driver, directorio: str | Path = "datos") -> dict[str, i
                 "artista": nombre_artista,
                 "id_evento": evento["id_evento"]
             })
+        
+        # Relacionamos el evento con su recinto
+        driver.execute_query("""
+            MATCH (r:Recinto {nombre: $recinto})
+            MATCH (e:Evento {id_evento: $id_evento})
+            MERGE (r)-[:CELEBRA]->(e)
+        """, parameters_={
+            "recinto": evento["recinto"],
+            "id_evento": evento["id_evento"]
+        })
 
     # Cargamos los asistentes
     # datetime.fromisoformat() convierte en un objeto datetime.
