@@ -35,7 +35,15 @@ ORDER BY eventos_juntos DESC, persona ASC
 # Cada pareja debe salir UNA sola vez, no una por sentido.
 # Orden: eventos_juntos descendente, luego artista_a y artista_b ascendentes.
 G2 = """
-// TODO
+MATCH (a:Artista)-[:ACTUADO]->(e:Evento)<-[:ACTUADO]-(b:Artista) // Parejas de artistas que hayan actuado en un mismo evento
+WHERE a.nombre < b.nombre // Evitamos que la misma pareja aparezca en ambos sentidos
+WITH a, b, count(DISTINCT e) AS eventos_juntos, collect(DISTINCT e.titulo) AS titulos // Agrupa cada pareja, cuenta los eventos distintos que comparten y guarda sus titulos en una lista
+RETURN
+    a.nombre AS artista_a, // Nombre primer artista
+    b.nombre AS artista_b, // Nombre segundo artista
+    eventos_juntos, // Numero de eventos compartidos
+    head(titulos) AS un_ejemplo // head obtiene el primer titulo de la lista
+ORDER BY eventos_juntos DESC, artista_a, artista_b // Ordena de mayor a menor numero de eventos y, en caso de empate, alfabeticamente por los nombres
 """
 
 # ── G3 · Eventos que se perdió pero vieron sus co-asistentes ────────────────
@@ -64,7 +72,23 @@ LIMIT 10
 # N es el parámetro $saltos, de 3 como máximo. Con N = 3 la consulta tiene que
 # responder en menos de 5 segundos.
 G4 = """
-// TODO
+MATCH (persona:Asistente {email: $email})-[:ASISTENCIA]->(:Evento)<-[:ASISTENCIA]-(intermedio:Asistente) // Asistentes que han coincidido con la persona identificada mediante su email
+WHERE persona <> intermedio // Que no sea el mismo
+
+MATCH p = (intermedio)-[:ASISTENCIA*2..6]-(tercero:Asistente) // Busca caminos entre el intermedio y otros asistentes, recorriendo entre 2 y 6 relaciones (1 a 3 saltos)
+WHERE tercero <> persona // Quita a la persona inicial de los posibles terceros
+AND NOT EXISTS { // Comprueba que no exista una coincidencia entre la persona inicial y el tercero
+    MATCH (persona)-[:ASISTENCIA]->(:Evento)<-[:ASISTENCIA]-(tercero) // Han acudido al mismo evento
+}
+
+WITH intermedio, tercero, min(length(p) / 2) AS saltos // Agrupa cada pareja y utiliza min para quedarse con el camino que tenga menos relaciones, dividiendo entre 2 para obtener los saltos de co-asistencia
+WHERE saltos <= $saltos // No superen el numero maximo de saltos
+
+RETURN
+    intermedio.nombre AS intermedio, // Nombre
+    tercero.nombre AS tercero, // Nombre del tercero
+    saltos // Numero minimo de saltos
+ORDER BY saltos, intermedio, tercero // Ordena primero por numero de saltos ascendente y despues alfabeticamente por intermedio y tercero
 """
 
 # ── G5 · Camino de influencia entre dos géneros ─────────────────────────────
@@ -77,7 +101,18 @@ G4 = """
 # Si los dos géneros no están conectados, la consulta no devuelve filas. Eso es
 # correcto: hay dos géneros aislados en el grafo.
 G5 = """
-// TODO
+MATCH (desde:Genero {nombre: $desde}), (hasta:Genero {nombre: $hasta}) // Dos generos indicados mediante sus nombres
+MATCH p = allShortestPaths((desde)-[:PERTENECE_A*]-(hasta)) // Caminos mas cortos entre ambos generos recorriendo las relaciones con artistas
+WITH
+    [n IN nodes(p) WHERE n:Genero | n.nombre] AS generos, // Recorre los nodos del camino, filtra los que son Genero y guarda sus nombres en una lista
+    [n IN nodes(p) WHERE n:Artista | n.nombre] AS artistas_puente, // Lo mismo con Artista
+    length(p) / 2 AS saltos_de_genero // Numero de relaciones entre dos para obtener los saltos entre generos
+ORDER BY artistas_puente // Ordena los caminos por la lista de artistas puente para resolver los empates
+LIMIT 1 // Solamente con el primer camino
+RETURN
+    generos, // Lista de generos del camino
+    artistas_puente, // Lista de artistas que conectan los generos
+    saltos_de_genero // Numero de saltos entre generos
 """
 
 # ── G6 · Camino más corto entre dos asistentes ──────────────────────────────
@@ -110,7 +145,26 @@ LIMIT 1
 # han visto), eventos (en cuántos eventos distintos), generos (lista ORDENADA).
 # Orden: coasistentes descendente, eventos descendente, artista ascendente.
 G7 = """
-// TODO
+MATCH (persona:Asistente {email: $email})-[:ASISTENCIA]->(:Evento)<-[:ASISTENCIA]-(coasistente:Asistente) // Personas que han coincidido con el asistente inicial
+WHERE persona <> coasistente // Que no sea el mismo
+
+MATCH (coasistente)-[:ASISTENCIA]->(evento:Evento)<-[:ACTUADO]-(artista:Artista) // Srtistas que han actuado en eventos a los que han asistido esos coasistentes
+WHERE NOT EXISTS { // Asistente inicial no haya visto ya al artista
+    MATCH (persona)-[:ASISTENCIA]->(:Evento)<-[:ACTUADO]-(artista) // Evento al que haya asistido la persona y en el que haya actuado el artista
+}
+
+WITH artista, count(DISTINCT coasistente) AS coasistentes, count(DISTINCT evento) AS eventos // Cuenta los coasistentes distintos que han visto al artista y sus eventos distintos
+MATCH (artista)-[:PERTENECE_A]->(genero:Genero) // Generos a los que pertenece cada artista
+WITH artista, coasistentes, eventos, genero.nombre AS genero //Nombre de cada genero
+ORDER BY genero // Ordena los generos alfabeticamente
+WITH artista, coasistentes, eventos, collect(genero) AS generos // Agrupa los generos ordenados en una lista por artista
+
+RETURN
+    artista.nombre AS artista, // Nombre del artista
+    coasistentes, // Numero coasistentes distintos que lo han visto
+    eventos, // Numero de eventos distintos que ha actuado para esos coasistentes
+    generos // Lista de sus generos.
+ORDER BY coasistentes DESC, eventos DESC, artista // Ordena por coasistentes descendente, eventos descendente y artista alfabeticamente
 """
 
 
