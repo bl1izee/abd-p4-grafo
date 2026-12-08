@@ -204,6 +204,7 @@ def carga_grafo(driver: Driver, directorio: str | Path = "datos") -> dict[str, i
 
 
 # Vacía el grafo entero
+# DETACH DELETE elimina el nodo y todas sus relaciones
 def vacia_grafo(driver: Driver) -> None:
     """Borra todos los nodos y relaciones del grafo."""
     driver.execute_query("""
